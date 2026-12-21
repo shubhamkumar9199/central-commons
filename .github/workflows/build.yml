@@ -1,0 +1,47 @@
+#
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not
+# distributed with this file, You can obtain one at http://mozilla.org/MPL/2.0/.
+#
+
+name: Build
+
+on:
+  pull_request:
+    branches:
+      - dev
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: "zulu"
+          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # The conventions snapshot on JFrog is older than this code (for example it has no dev.kuml versions).
+      # Remove this step when central-conventions-gradle-base publishes its dev snapshots to JFrog again.
+      # The version is pinned to 0.1.0-SNAPSHOT because settings.gradle asks for this version.
+      - name: Build conventions from source
+        run: |
+          git clone --branch dev "https://github.com/${{ github.repository_owner }}/central-conventions-gradle-base.git" "$RUNNER_TEMP/conventions"
+          cd "$RUNNER_TEMP/conventions"
+          ./gradlew publishToMavenLocal -Prelease.version=0.1.0 -Prelease.forceSnapshot -Prelease.versionCreator=simple --no-daemon
+
+      - name: Resolve Mifos Build Configuration
+        run: ./gradlew mifosConfigUnzip --no-daemon
+
+      - name: Build with Gradle
+        run: ./gradlew build publish --no-daemon
